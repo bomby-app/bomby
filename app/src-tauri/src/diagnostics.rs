@@ -28,7 +28,7 @@ use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 
 use aho_corasick::{AhoCorasick, MatchKind};
-use chrono::{DateTime, Datelike, Local, Timelike};
+use jiff::ZonedDateTime;
 use regex::{Captures, Regex};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, Runtime, State};
@@ -139,7 +139,7 @@ fn export<R: Runtime>(app: &AppHandle<R>, vault: &Vault, server: &LocalServer) -
     let mut secrets = vault.secrets_this_run();
     secrets.extend(server.secrets_this_run());
     let redactor = Redactor::new(&secrets)?;
-    let now = Local::now();
+    let now = ZonedDateTime::now();
     let summary = Summary {
         version: app.package_info().version.to_string(),
         build: if cfg!(debug_assertions) {
@@ -149,10 +149,10 @@ fn export<R: Runtime>(app: &AppHandle<R>, vault: &Vault, server: &LocalServer) -
         },
         macos: macos_version(),
         arch: std::env::consts::ARCH,
-        created: now.format("%Y-%m-%d %H:%M:%S %:z").to_string(),
+        created: created(&now),
     };
     let logs = sources(&crate::dirs::logs(app)?, adapters::install_log());
-    write_bundle(&desktop, now, &logs, &redactor, &summary)
+    write_bundle(&desktop, &now, &logs, &redactor, &summary)
 }
 
 /// One log to collect: its name in the zip and where it is.
@@ -237,7 +237,7 @@ struct Collected {
 /// its own so Finder never shows half of one, and never over another file.
 fn write_bundle(
     dir: &Path,
-    now: DateTime<Local>,
+    now: &ZonedDateTime,
     logs: &Logs,
     redactor: &Redactor,
     summary: &Summary,
@@ -296,7 +296,7 @@ fn zip_name(stem: &str, copy: u32) -> String {
 
 fn write_zip(
     file: File,
-    now: DateTime<Local>,
+    now: &ZonedDateTime,
     logs: &Logs,
     redactor: &Redactor,
     summary: &Summary,
@@ -410,13 +410,18 @@ fn summary_text(summary: &Summary, collected: &Collected) -> String {
     text
 }
 
-/// "Bomby Diagnostics 2026-11-10 18-05", in the Mac's local time.
-fn file_stem(now: DateTime<Local>) -> String {
-    format!("Bomby Diagnostics {}", now.format("%Y-%m-%d %H-%M"))
+/// "2026-11-10 18:05:07 +01:00": when the bundle was made, with the Mac's offset from UTC.
+fn created(now: &ZonedDateTime) -> String {
+    now.strftime("%Y-%m-%d %H:%M:%S %:z").to_string()
 }
 
-fn zip_time(now: DateTime<Local>) -> zip::DateTime {
-    let part = |value: u32| u8::try_from(value).unwrap_or(0);
+/// "Bomby Diagnostics 2026-11-10 18-05", in the Mac's local time.
+fn file_stem(now: &ZonedDateTime) -> String {
+    format!("Bomby Diagnostics {}", now.strftime("%Y-%m-%d %H-%M"))
+}
+
+fn zip_time(now: &ZonedDateTime) -> zip::DateTime {
+    let part = |value: i8| u8::try_from(value).unwrap_or(0);
     zip::DateTime::from_date_and_time(
         u16::try_from(now.year()).unwrap_or(1980),
         part(now.month()),
@@ -619,7 +624,7 @@ fn json_escaped(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
+    use jiff::{civil, tz::TimeZone};
 
     use super::*;
 
@@ -631,9 +636,9 @@ mod tests {
         dir
     }
 
-    fn at(hour: u32, minute: u32) -> DateTime<Local> {
-        Local
-            .with_ymd_and_hms(2026, 11, 10, hour, minute, 7)
+    fn at(hour: i8, minute: i8) -> ZonedDateTime {
+        civil::datetime(2026, 11, 10, hour, minute, 7, 0)
+            .to_zoned_datetime(TimeZone::system())
             .unwrap()
     }
 
@@ -670,11 +675,11 @@ mod tests {
     #[test]
     fn the_name_is_the_local_minute_and_a_taken_one_gets_a_number_never_overwritten() {
         let dir = temp_dir("naming");
-        let stem = file_stem(at(8, 5));
+        let stem = file_stem(&at(8, 5));
         assert_eq!(stem, "Bomby Diagnostics 2026-11-10 08-05");
         fs::write(dir.join(format!("{stem}.zip")), "the user's own").unwrap();
         fs::write(dir.join(format!("{stem} 2.zip")), "an earlier export").unwrap();
-        let path = write_bundle(&dir, at(8, 5), &Logs::default(), &none(), &summary()).unwrap();
+        let path = write_bundle(&dir, &at(8, 5), &Logs::default(), &none(), &summary()).unwrap();
         assert_eq!(path, dir.join(format!("{stem} 3.zip")));
         assert_eq!(
             fs::read_to_string(dir.join(format!("{stem}.zip"))).unwrap(),
@@ -704,7 +709,7 @@ mod tests {
                             assert_eq!(at_once, 0, "one export at a time");
                             let path = write_bundle(
                                 &dir,
-                                at(9, 30),
+                                &at(9, 30),
                                 &sources(&logs, None),
                                 &none(),
                                 &summary(),
@@ -722,7 +727,7 @@ mod tests {
             .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
             .collect();
         names.sort();
-        let stem = file_stem(at(9, 30));
+        let stem = file_stem(&at(9, 30));
         let mut expected = [1, 2, 3, 4].map(|copy| zip_name(&stem, copy)).to_vec();
         expected.sort();
         assert_eq!(names, expected);
@@ -742,7 +747,7 @@ mod tests {
             let handles: Vec<_> = (0..8)
                 .map(|_| {
                     scope.spawn(|| {
-                        write_bundle(&dir, at(10, 0), &Logs::default(), &none(), &summary())
+                        write_bundle(&dir, &at(10, 0), &Logs::default(), &none(), &summary())
                             .unwrap()
                     })
                 })
@@ -799,7 +804,7 @@ mod tests {
         let logs = sources(&not_a_folder, None);
         assert_eq!(logs.sources.len(), KNOWN_LOGS.len());
         assert_eq!(logs.notes.len(), 1, "{:?}", logs.notes);
-        let path = write_bundle(&dir, at(11, 0), &logs, &none(), &summary()).unwrap();
+        let path = write_bundle(&dir, &at(11, 0), &logs, &none(), &summary()).unwrap();
         let text = &entries(&path)[0].1;
         assert!(
             text.contains("Note: The log folder couldn't be listed"),
@@ -809,13 +814,32 @@ mod tests {
     }
 
     #[test]
+    fn times_are_written_in_the_macs_local_time() {
+        let now = civil::datetime(2026, 11, 10, 18, 5, 7, 0)
+            .to_zoned_datetime(jiff::tz::offset(1).to_time_zone())
+            .unwrap();
+        assert_eq!(created(&now), "2026-11-10 18:05:07 +01:00");
+        assert_eq!(file_stem(&now), "Bomby Diagnostics 2026-11-10 18-05");
+        let zipped = zip_time(&now);
+        assert_eq!(
+            (zipped.year(), zipped.month(), zipped.day()),
+            (2026, 11, 10)
+        );
+        // A zip keeps seconds in twos, so :07 is written as :06.
+        assert_eq!(
+            (zipped.hour(), zipped.minute(), zipped.second()),
+            (18, 5, 6)
+        );
+    }
+
+    #[test]
     fn missing_logs_are_left_out_and_named_in_the_summary() {
         let logs = temp_dir("missing-logs");
         let out = temp_dir("missing-out");
         fs::write(logs.join("app.log"), "1 started\n").unwrap();
         let path = write_bundle(
             &out,
-            at(18, 5),
+            &at(18, 5),
             &sources(&logs, Some(logs.join("install.log"))),
             &none(),
             &summary(),
@@ -850,7 +874,7 @@ mod tests {
         let out = temp_dir("no-logs");
         let path = write_bundle(
             &out,
-            at(9, 0),
+            &at(9, 0),
             &sources(&out.join("none"), None),
             &none(),
             &summary(),
