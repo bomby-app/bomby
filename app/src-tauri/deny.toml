@@ -8,7 +8,12 @@ targets = ["aarch64-apple-darwin"]
 [advisories]
 # RustSec advisories (vulnerable, unmaintained, unsound) and yanked versions fail the check.
 # Ignore one only with its id and why, after reading it.
-ignore = []
+ignore = [
+    # chrono is unmaintained, with no vulnerability. Bomby's own code uses jiff; chrono comes
+    # only through LiveKit's Rust SDK (pbjson-types, for livekit-api and livekit-protocol).
+    # Drop this once LiveKit moves off it.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability; only through LiveKit's Rust SDK" },
+]
 
 [licenses]
 # Permissive licenses, plus MPL-2.0 (cssparser and selectors, through Tauri), whose
