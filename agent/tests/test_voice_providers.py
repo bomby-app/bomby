@@ -5,7 +5,8 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from livekit.agents import llm
+from google.genai import types
+from livekit.agents import NOT_GIVEN, llm
 from livekit.plugins.rime.realtime import PrismHistoryUpdateError
 from livekit.plugins.rime.realtime import RealtimeModel as PrismModel
 
@@ -110,9 +111,15 @@ def test_start_task_has_no_filler_line_on_rime() -> None:
 
 
 def test_gemini_reads_its_model_when_the_call_starts() -> None:
-    assert ModelChoice.from_env({}).model == "gemini-3.8-live"
+    fast = ModelChoice.from_env({})
+    assert (fast.model, fast.thinking) == ("gemini-4-live", NOT_GIVEN)
     thinking = ModelChoice.from_env({"MODEL": "thinking", "THINKING_LEVEL": "high"})
-    assert thinking.model == "gemini-3.8-live-extended-thinking"
+    assert thinking.model == "gemini-4-live"
+    assert isinstance(thinking.thinking, types.ThinkingConfig)
+    assert thinking.thinking.thinking_level == types.ThinkingLevel.HIGH
+    # 3.8 Live rejects a thinking level, so it never gets one.
+    older = ModelChoice.from_env({"MODEL": "3.8", "THINKING_LEVEL": "high"})
+    assert (older.model, older.thinking) == ("gemini-3.8-live", NOT_GIVEN)
     with pytest.raises(ValueError, match="MODEL"):
         _ = ModelChoice.from_env({"MODEL": "slow"})
     with pytest.raises(ValueError, match="THINKING_LEVEL"):

@@ -12,7 +12,7 @@ It is in beta: releases are signed, notarized DMGs for Apple Silicon Macs, and d
 
 ## Stack
 
-- **Voice agent**, `agent/`: Python on uv, LiveKit Agents, a voice provider per call (Gemini 3.8 Live, OpenAI GPT-Live or Rime Prism, `agent/voice_providers/`), and an ACP client that drives the coding agents. See [agent/AGENTS.md](agent/AGENTS.md).
+- **Voice agent**, `agent/`: Python on uv, LiveKit Agents, a voice provider per call (Gemini 4 Live, OpenAI GPT-Live or Rime Prism, `agent/voice_providers/`), and an ACP client that drives the coding agents. See [agent/AGENTS.md](agent/AGENTS.md).
 - **Desktop app**, `app/`: Tauri v2. A Rust core (SQLite, keychain, finding the agents, running the voice agent) and a React frontend (Vite+ with React Compiler, bun, shadcn on Radix, Tailwind v4, LiveKit Agents UI). See [app/AGENTS.md](app/AGENTS.md).
 - **Tooling**: `just` for every command, `mise` for pinned tools.
 
