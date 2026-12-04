@@ -2,6 +2,14 @@
 
 Checked 2026-11-03/04 against `livekit-agents` 1.8.10, LiveKit CLI 2.18.8 and docs.livekit.io. Installed Python source is under `agent/.venv/lib/python3.13/site-packages/livekit/agents/`.
 
+## 1.9.1
+
+Bumped 2026-12-04 from 1.8.11, with `livekit-plugins-google`, `-openai` and `-rime` 1.9.1 and `google-genai` 3.7.0 ([1.9.0](https://github.com/livekit/agents/releases/tag/livekit-agents%401.9.0), [1.9.1](https://github.com/livekit/agents/releases/tag/livekit-agents%401.9.1)). Pinned `<2`: without the cap, uv resolves the 2.0.0 betas. What matters to Bomby:
+
+- **Gemini 4 Live**: the Google plugin knows `gemini-4-live` (livekit/agents#8907) and sends instructions and tools changed mid-session as a `context_update` ([notes](gemini-notes.md)). It also falls back to `v1beta` on the Gemini API, since `google-genai` 3 defaults to `v1`, where the Live models aren't served.
+- **Rime**: `livekit-plugins-rime` 1.9.1 is 1.8.11 with a new version number (diffed against the cached 1.8.11 wheel), so the workaround for livekit/agents#8426 still applies ([notes](rime-notes.md#the-plugin)).
+- **Checked again, unchanged for Bomby**: GPT-Live's fatal error codes and `lk.pii.error` log record (`llm/_realtime/gpt_live.py`), `max_unrecoverable_errors` and the closing message (`voice/agent_session.py`), the worker's `_DefaultLoadCalc`, `load_threshold` and "at full capacity" log (`worker.py`), the job's "unhandled exception while running the job task" (`ipc/job_proc_lazy_main.py`), `llm/mcp.py` (identical) and tool cancellation (`voice/tool_executor.py`, which only adds away-timer holds and drops tool replies while answering-machine detection runs).
+
 ## 1.8.11
 
 Bumped 2026-11-06 from 1.8.10, with `livekit-plugins-google` 1.8.11 and the `livekit` SDK 1.2.0 ([release notes](https://github.com/livekit/agents/releases/tag/livekit-agents%401.8.11)). What matters to Bomby:

@@ -1,6 +1,6 @@
 # Voice agent
 
-A LiveKit Agents worker on a voice model the user picks: Gemini 3.8 Live, OpenAI's GPT-Live or Rime's Prism. It talks with the user, hands work to the coding agents over ACP through one tool, `start_task`, and speaks their result when they finish. `just agent` lists its commands.
+A LiveKit Agents worker on a voice model the user picks: Gemini 4 Live, OpenAI's GPT-Live or Rime's Prism. It talks with the user, hands work to the coding agents over ACP through one tool, `start_task`, and speaks their result when they finish. `just agent` lists its commands.
 
 ## Where things are
 

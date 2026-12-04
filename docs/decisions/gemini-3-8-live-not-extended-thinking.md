@@ -1,6 +1,6 @@
 # Default to gemini-3.8-live, not Extended Thinking
 
-Status: Accepted, 2026-11-03
+Status: superseded by [gemini-4-live.md](gemini-4-live.md), 2026-12-04: Gemini 4 Live replaces both 3.8 models. Accepted 2026-11-03.
 
 ## Context
 

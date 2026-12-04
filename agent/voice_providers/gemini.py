@@ -1,7 +1,8 @@
 """Gemini Live, with the user's Google AI Studio key ([notes](../../docs/gemini-notes.md)).
 
-`MODEL` picks the model for runs from source: "fast" (the default) or "thinking", with
-`THINKING_LEVEL` for the second.
+`MODEL` picks the model for runs from source: "fast" (the default, Gemini 4 Live without a
+thinking level), "thinking" (Gemini 4 Live at `THINKING_LEVEL`, for experiments) or "3.8"
+(Gemini 3.8 Live, to compare against while 4 is new).
 """
 
 import os
@@ -18,8 +19,9 @@ from livekit.plugins.google.tools import GoogleSearch
 from .provider import Option, OptionValue, Switch, Tools, Voice, VoiceProvider
 
 MODELS = {
-    "fast": "gemini-3.8-live",
-    "thinking": "gemini-3.8-live-extended-thinking",
+    "fast": "gemini-4-live",
+    "thinking": "gemini-4-live",
+    "3.8": "gemini-3.8-live",
 }
 THINKING_LEVELS = ("low", "medium", "high")
 
@@ -42,8 +44,8 @@ class ModelChoice:
             raise ValueError(
                 f"THINKING_LEVEL must be one of {THINKING_LEVELS}, got {level!r}"
             )
-        # Extended Thinking requires a thinking level; the server closes the session with
-        # 1007 without one. gemini-3.8-live rejects one, so it's sent only for "thinking".
+        # Gemini 4 Live runs fast without a thinking level and reasons in the background
+        # with one; gemini-3.8-live rejects one. So it's sent only for "thinking".
         thinking = (
             types.ThinkingConfig(thinking_level=types.ThinkingLevel(level.upper()))
             if key == "thinking"
@@ -59,8 +61,8 @@ LANGUAGE_CODES = ["en-US"]
 
 # Gemini's 30 prebuilt voices: name, style and pitch, as Google lists them for Gemini 3.8
 # (ai.google.dev/gemini-api/docs/speech-generation#voices, and AI Studio for the pitch,
-# 2026-11-04). Live supports all of them. The larger voice library and custom voices
-# (`GET /v1beta/voices`) are left out on purpose.
+# 2026-11-04). Gemini 3.8 and 4 Live support all of them. Gemini 4 Live's larger library
+# (over 2,000, `GET /v1beta/voices?type=prebuilt`) and custom voices are left out for now.
 PREBUILT_VOICES = (
     ("Zephyr", "Bright", "Higher"),
     ("Puck", "Upbeat", "Middle"),
@@ -121,8 +123,8 @@ class Gemini(VoiceProvider):
     def realtime_model(
         self, voice: str, options: Mapping[str, OptionValue], backend: str
     ) -> llm.RealtimeModel:
-        # Everything Gemini gets at connect time is final for the session. The plugin
-        # reconnects on a tool change and can only inject later instructions as a turn.
+        # Everything Gemini gets at connect time is final for the session: Bomby changes no
+        # instructions or tools mid-call (Gemini 4 Live would take them as a context update).
         choice = ModelChoice.from_env(os.environ)
         return google.realtime.RealtimeModel(
             model=choice.model,
