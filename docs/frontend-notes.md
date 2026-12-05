@@ -53,7 +53,7 @@ The app's web half is `app/src`. Checked 2026-11-03/04 against installed shadcn 
 
 ## Vite+
 
-Checked 2026-11-04 against `vite-plus` 1.5.0 (`node_modules/vite-plus/docs`, [viteplus.dev/guide](https://viteplus.dev/guide/)), which bundles Vite 8.3.5, Rolldown 1.2.16, Oxlint 1.91.0, Oxfmt 0.76.0 and `oxlint-tsgolint` ([decision](decisions/frontend-toolchain-on-vite-plus.md)).
+Checked 2026-11-04 against `vite-plus` 1.5.0 (`node_modules/vite-plus/docs`, [viteplus.dev/guide](https://viteplus.dev/guide/)), which bundles Vite 8.3.5, Rolldown 1.2.16, Oxlint 1.91.0, Oxfmt 0.76.0 and `oxlint-tsgolint` ([decision](decisions/frontend-toolchain-on-vite-plus.md)). Moved to 1.5.1 on 2026-12-05 for two security advisories in its package-manager download (GHSA-5qr3-w62x-jmwx, GHSA-p79r-mf8q-r78h); it bundles Vite 8.3.7 and Rolldown 1.2.18, with Vitest, Oxlint and Oxfmt unchanged (`bun --bun x vp toolchain`).
 
 - Project-local only: `vp` runs from `node_modules/.bin` (`bun --bun x vp`, or `vp` inside `package.json` scripts run with `bun --bun run`). The global CLI is not needed and not installed.
 - Always on Bun, with `--bun`: `vp`, Vitest and the Tauri CLI start with `#!/usr/bin/env node`, which `bun x` and `bun run` follow without it, so they'd run on whatever Node the machine has (none is pinned; CI's runner has its own). With `--bun`, `vp check`, `vp test`, `vp build` and `tauri` run on the pinned Bun with no Node on PATH (checked with Bun 1.4.4, vite-plus 1.5.0, 2026-11-06).
