@@ -101,7 +101,15 @@ class TaskBoard:
             status=status,
             startedAt=_now_ms(),
         )
-        self._tasks = [*self._tasks, entry][-KEEP:]
+        self._tasks.append(entry)
+        # Trim the oldest finished tasks first: one still running keeps its
+        # row however many newer tasks start, so it can be opened and
+        # stopped, and stop() still marks it user-stopped.
+        while len(self._tasks) > KEEP:
+            finished = next((t for t in self._tasks if t.endedAt is not None), None)
+            if finished is None:
+                break
+            self._tasks.remove(finished)
         kept = {t.id for t in self._tasks}
         self._requests = {i: r for i, r in self._requests.items() if i in kept}
         self._requests[entry.id] = task
