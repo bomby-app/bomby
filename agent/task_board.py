@@ -2,8 +2,9 @@
 what it was asked, and how it's going. Published as one attribute on the agent's own
 LiveKit participant (`bomby.tasks`, JSON), which the page reads with `useAgent()`.
 LiveKit allows 64 KiB of attributes in all, so only the latest tasks are kept (a task
-still running keeps its row), each shortened; the page asks for one's full request when
-the user opens it (`REQUEST_METHOD`), and stops one when the user asks (`STOP_METHOD`)."""
+still running keeps its row), each shortened, and the list is sent in at most
+`TASKS_BYTES`; the page asks for one's full request when the user opens it
+(`REQUEST_METHOD`), and stops one when the user asks (`STOP_METHOD`)."""
 
 import json
 import logging
@@ -24,6 +25,10 @@ REQUEST_METHOD = "bomby.tasks.request"
 STOP_METHOD = "bomby.tasks.stop"
 KEEP = 20
 TASK_CHARS = 160
+# The most `bomby.tasks` may take of LiveKit's 64 KiB of attributes, leaving room for the
+# others (`bomby.memory`, `bomby.failure`, LiveKit's own). Only past `KEEP` tasks still
+# running at once can the list grow toward it (`publish`).
+TASKS_BYTES = 56_000
 # The most of a request one RPC answer carries: LiveKit's limit is 15 KiB each way.
 REQUEST_BYTES = 14_000
 # How soon the same request again counts as a repeat (`repeat_of`).
@@ -208,8 +213,29 @@ class TaskBoard:
             await self.publish()
 
     async def publish(self) -> None:
-        """Sends the latest tasks to the app."""
-        payload = json.dumps([asdict(t) for t in self._tasks], ensure_ascii=False)
+        """Sends the latest tasks to the app, in at most `TASKS_BYTES`: past that, the
+        oldest finished rows are left out first, then the oldest unfinished ones. They
+        stay on the board, and show again once there's room."""
+        # Each row's JSON, whether its task has ended, and its size in bytes.
+        rows: list[tuple[str, bool, int]] = []
+        for t in self._tasks:
+            row = json.dumps(asdict(t), ensure_ascii=False)
+            rows.append((row, t.endedAt is not None, len(row.encode())))
+        # The brackets, and ", " between each two rows, as `json.dumps` writes a list.
+        total = 2 + sum(size for _, _, size in rows) + 2 * max(len(rows) - 1, 0)
+        left_out = 0
+        while total > TASKS_BYTES and rows:
+            i = next((i for i, (_, ended, _) in enumerate(rows) if ended), 0)
+            _, _, size = rows.pop(i)
+            total -= size + (2 if rows else 0)
+            left_out += 1
+        if left_out:
+            logger.warning(
+                "the task list is past %d bytes: left out its oldest %d rows",
+                TASKS_BYTES,
+                left_out,
+            )
+        payload = "[" + ", ".join(r for r, _, _ in rows) + "]"
         try:
             await self._publish({ATTRIBUTE: payload})
         # The panel is a view: a failed update never stops the work.

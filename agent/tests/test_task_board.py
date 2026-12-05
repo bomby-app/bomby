@@ -2,7 +2,7 @@ import asyncio
 import json
 
 from harnesses import CLAUDE_CODE, GOOSE
-from task_board import ATTRIBUTE, KEEP, TASK_CHARS, TaskBoard
+from task_board import ATTRIBUTE, KEEP, TASK_CHARS, TASKS_BYTES, TaskBoard
 
 
 def board() -> tuple[TaskBoard, list[list[dict[str, object]]]]:
@@ -78,6 +78,53 @@ def test_the_list_goes_back_to_twenty_once_running_tasks_finish() -> None:
     # The page saw the trimmed one end before its row went, so it can notify.
     assert {"id": ids[0], "status": "done"}.items() <= sent[0][0].items()
     assert ids[0] not in [t["id"] for t in sent[1]]
+
+
+def published_payloads() -> tuple[TaskBoard, list[str]]:
+    published: list[str] = []
+
+    async def publish(attributes: dict[str, str]) -> None:
+        published.append(attributes[ATTRIBUTE])
+
+    return TaskBoard(publish), published
+
+
+def test_past_its_bytes_the_list_leaves_out_finished_rows_first() -> None:
+    b, published = published_payloads()
+    # The voice model names sessions, so a row can be long: 20 of these pass the budget.
+    long = "x" * 3000
+
+    async def scenario() -> tuple[list[str], list[str]]:
+        running = [b.add(GOOSE, long, "first")]
+        finished = [b.add(GOOSE, long, f"f{n}") for n in range(5)]
+        running += [b.add(GOOSE, long, f"r{n}") for n in range(KEEP - 6)]
+        for id in finished:
+            await b.finish(id, "done")
+        return running, finished
+
+    running, finished = asyncio.run(scenario())
+    payload = published[-1]
+    ids = [t["id"] for t in json.loads(payload)]
+    assert len(payload.encode()) <= TASKS_BYTES
+    assert set(running) <= set(ids), "every running task keeps its row"
+    left_out = [id for id in finished if id not in ids]
+    assert left_out and left_out == finished[: len(left_out)], "oldest finished first"
+
+
+def test_past_its_bytes_with_every_task_running_the_newest_are_shown() -> None:
+    b, published = published_payloads()
+
+    async def scenario() -> list[str]:
+        ids = [b.add(GOOSE, f"s{n}", "é" * TASK_CHARS) for n in range(300)]
+        await b.publish()
+        return ids
+
+    running = asyncio.run(scenario())
+    payload = published[-1]
+    ids = [t["id"] for t in json.loads(payload)]
+    assert len(payload.encode()) <= TASKS_BYTES
+    assert ids == running[-len(ids) :]
+    assert len(b.tasks) == 300, "they stay on the board"
 
 
 def test_stopping_a_joined_request_marks_the_long_running_task() -> None:
