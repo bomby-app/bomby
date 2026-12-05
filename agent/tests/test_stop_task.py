@@ -16,7 +16,7 @@ from acp_client.runner import AcpRunner
 from call import Call
 from harnesses import CLAUDE_CODE, Harness
 from project import Project
-from task_board import ATTRIBUTE, Task, TaskBoard
+from task_board import ATTRIBUTE, KEEP, Task, TaskBoard
 from tests.test_runner import FAKE_AGENT, logged, until_logged
 from tools.start_task import start_task, user_stopped
 from voice_providers import GEMINI
@@ -251,6 +251,34 @@ def test_a_queued_task_is_dropped_before_it_starts(tmp_path: Path) -> None:
     assert result == "The user stopped the task."
     assert statuses == ["working", "stopped"], "the running task goes on"
     assert prompted == 0, "the agent never got it"
+
+
+def test_a_stopped_task_trimmed_as_it_ends_still_hears_it_was_stopped(
+    tmp_path: Path,
+) -> None:
+    async def scenario(
+        runner: AcpRunner,
+        board: TaskBoard,
+        send: Callable[[str], asyncio.Task[str]],
+    ) -> tuple[str, list[str]]:
+        first = send("hang")
+        await until_logged(runner, "prompt", text="hang")
+        queued = send("reply never sent")
+        _ = await until_status(board, "2", "queued")
+        # Past `KEEP` tasks still running, so the stopped one is trimmed as it ends.
+        for n in range(KEEP):
+            _ = board.add(CLAUDE_CODE, f"s{n}", "running")
+        _ = board.stop("2")
+        result = await queued
+        ids = [t.id for t in board.tasks]
+        _ = board.stop("1")
+        _ = await first
+        return result, ids
+
+    (result, ids), _ = with_fake(tmp_path, scenario, steering=False)
+
+    assert "2" not in ids
+    assert result == "The user stopped the task."
 
 
 def test_a_finished_or_unknown_task_cant_be_stopped(tmp_path: Path) -> None:

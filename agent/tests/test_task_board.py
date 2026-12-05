@@ -36,7 +36,8 @@ def test_only_the_latest_tasks_are_kept_and_long_ones_are_shortened() -> None:
 
     async def scenario() -> None:
         for n in range(KEEP + 5):
-            _ = b.add(GOOSE, f"s{n}", "x" * (TASK_CHARS + 50))
+            id = b.add(GOOSE, f"s{n}", "x" * (TASK_CHARS + 50))
+            await b.finish(id, "done")
             await b.publish()
 
     asyncio.run(scenario())
@@ -44,6 +45,58 @@ def test_only_the_latest_tasks_are_kept_and_long_ones_are_shortened() -> None:
     latest = sent[-1]
     assert len(latest) == KEEP and latest[0]["session"] == "s5"
     assert len(str(latest[0]["task"])) == TASK_CHARS
+
+
+def test_a_running_task_is_kept_past_the_latest_twenty() -> None:
+    b, _ = board()
+
+    async def scenario() -> str:
+        running = b.add(CLAUDE_CODE, "long", "the long one")
+        for n in range(KEEP):
+            id = b.add(GOOSE, f"s{n}", "quick")
+            await b.finish(id, "done")
+        return running
+
+    running = asyncio.run(scenario())
+    assert running in [t.id for t in b.tasks]
+    assert len(b.tasks) == KEEP
+    assert b.request(running) == "the long one"
+
+
+def test_the_list_goes_back_to_twenty_once_running_tasks_finish() -> None:
+    b, sent = board()
+
+    async def scenario() -> list[str]:
+        ids = [b.add(GOOSE, f"s{n}", f"task {n}") for n in range(KEEP + 1)]
+        for id in ids:
+            await b.finish(id, "done")
+        return ids
+
+    ids = asyncio.run(scenario())
+    assert [t.id for t in b.tasks] == ids[1:]
+    assert b.request(ids[0]) is None
+    # The page saw the trimmed one end before its row went, so it can notify.
+    assert {"id": ids[0], "status": "done"}.items() <= sent[0][0].items()
+    assert ids[0] not in [t["id"] for t in sent[1]]
+
+
+def test_stopping_a_joined_request_marks_the_long_running_task() -> None:
+    b, _ = board()
+
+    async def scenario() -> tuple[str, str]:
+        running = b.add(CLAUDE_CODE, "page", "hang")
+        joined = b.add(CLAUDE_CODE, "page", "make it blue")
+        b.track(running, lambda: False, lambda: True)
+        b.track(joined, lambda: False, lambda: True)
+        for n in range(KEEP):
+            id = b.add(GOOSE, f"s{n}", "quick")
+            await b.finish(id, "done")
+        return running, joined
+
+    running, joined = asyncio.run(scenario())
+    assert b.stop(joined) == "stopped"
+    assert b.stopped_by_user(running)
+    assert b.stopped_by_user(joined)
 
 
 def test_a_failed_publish_never_stops_the_work() -> None:

@@ -1,9 +1,9 @@
 """The call's tasks, as the app's agents panel shows them: which agent, which session,
 what it was asked, and how it's going. Published as one attribute on the agent's own
 LiveKit participant (`bomby.tasks`, JSON), which the page reads with `useAgent()`.
-LiveKit allows 64 KiB of attributes in all, so only the latest tasks are kept, each
-shortened; the page asks for one's full request when the user opens it (`REQUEST_METHOD`),
-and stops one when the user asks (`STOP_METHOD`)."""
+LiveKit allows 64 KiB of attributes in all, so only the latest tasks are kept (a task
+still running keeps its row), each shortened; the page asks for one's full request when
+the user opens it (`REQUEST_METHOD`), and stops one when the user asks (`STOP_METHOD`)."""
 
 import json
 import logging
@@ -101,12 +101,26 @@ class TaskBoard:
             status=status,
             startedAt=_now_ms(),
         )
-        self._tasks = [*self._tasks, entry][-KEEP:]
+        self._tasks.append(entry)
+        self._requests[entry.id] = task
+        _ = self._trim()
+        return entry.id
+
+    def _trim(self) -> bool:
+        """Keeps the latest `KEEP` tasks, trimming the oldest finished ones first: one still
+        running keeps its row however many newer tasks start, so it can be opened and
+        stopped, and `stop` still marks it user-stopped. Past `KEEP` running at once, the
+        list goes back to `KEEP` as they finish. Says whether it trimmed any."""
+        before = len(self._tasks)
+        while len(self._tasks) > KEEP:
+            finished = next((t for t in self._tasks if t.endedAt is not None), None)
+            if finished is None:
+                break
+            self._tasks.remove(finished)
         kept = {t.id for t in self._tasks}
         self._requests = {i: r for i, r in self._requests.items() if i in kept}
-        self._requests[entry.id] = task
         self._user_stopped &= kept
-        return entry.id
+        return len(self._tasks) < before
 
     def track(
         self, id: str, cancel: Callable[[], bool], stop_turn: Callable[[], bool]
@@ -187,7 +201,11 @@ class TaskBoard:
             if entry.id == id:
                 entry.status, entry.endedAt = status, _now_ms()
         _ = self._work.pop(id, None)
+        # Published with its row first, so the page sees it end (its notification), then
+        # without it if that made room.
         await self.publish()
+        if self._trim():
+            await self.publish()
 
     async def publish(self) -> None:
         """Sends the latest tasks to the app."""
