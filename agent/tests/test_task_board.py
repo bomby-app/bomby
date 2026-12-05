@@ -64,7 +64,7 @@ def test_a_running_task_is_kept_past_the_latest_twenty() -> None:
 
 
 def test_the_list_goes_back_to_twenty_once_running_tasks_finish() -> None:
-    b, _ = board()
+    b, sent = board()
 
     async def scenario() -> list[str]:
         ids = [b.add(GOOSE, f"s{n}", f"task {n}") for n in range(KEEP + 1)]
@@ -75,6 +75,9 @@ def test_the_list_goes_back_to_twenty_once_running_tasks_finish() -> None:
     ids = asyncio.run(scenario())
     assert [t.id for t in b.tasks] == ids[1:]
     assert b.request(ids[0]) is None
+    # The page saw the trimmed one end before its row went, so it can notify.
+    assert {"id": ids[0], "status": "done"}.items() <= sent[0][0].items()
+    assert ids[0] not in [t["id"] for t in sent[1]]
 
 
 def test_stopping_a_joined_request_marks_the_long_running_task() -> None:

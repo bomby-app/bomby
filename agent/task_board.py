@@ -103,14 +103,15 @@ class TaskBoard:
         )
         self._tasks.append(entry)
         self._requests[entry.id] = task
-        self._trim()
+        _ = self._trim()
         return entry.id
 
-    def _trim(self) -> None:
+    def _trim(self) -> bool:
         """Keeps the latest `KEEP` tasks, trimming the oldest finished ones first: one still
         running keeps its row however many newer tasks start, so it can be opened and
         stopped, and `stop` still marks it user-stopped. Past `KEEP` running at once, the
-        list goes back to `KEEP` as they finish."""
+        list goes back to `KEEP` as they finish. Says whether it trimmed any."""
+        before = len(self._tasks)
         while len(self._tasks) > KEEP:
             finished = next((t for t in self._tasks if t.endedAt is not None), None)
             if finished is None:
@@ -119,6 +120,7 @@ class TaskBoard:
         kept = {t.id for t in self._tasks}
         self._requests = {i: r for i, r in self._requests.items() if i in kept}
         self._user_stopped &= kept
+        return len(self._tasks) < before
 
     def track(
         self, id: str, cancel: Callable[[], bool], stop_turn: Callable[[], bool]
@@ -199,8 +201,11 @@ class TaskBoard:
             if entry.id == id:
                 entry.status, entry.endedAt = status, _now_ms()
         _ = self._work.pop(id, None)
-        self._trim()
+        # Published with its row first, so the page sees it end (its notification), then
+        # without it if that made room.
         await self.publish()
+        if self._trim():
+            await self.publish()
 
     async def publish(self) -> None:
         """Sends the latest tasks to the app."""
