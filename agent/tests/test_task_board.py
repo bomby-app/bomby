@@ -63,6 +63,20 @@ def test_a_running_task_is_kept_past_the_latest_twenty() -> None:
     assert b.request(running) == "the long one"
 
 
+def test_the_list_goes_back_to_twenty_once_running_tasks_finish() -> None:
+    b, _ = board()
+
+    async def scenario() -> list[str]:
+        ids = [b.add(GOOSE, f"s{n}", f"task {n}") for n in range(KEEP + 1)]
+        for id in ids:
+            await b.finish(id, "done")
+        return ids
+
+    ids = asyncio.run(scenario())
+    assert [t.id for t in b.tasks] == ids[1:]
+    assert b.request(ids[0]) is None
+
+
 def test_stopping_a_joined_request_marks_the_long_running_task() -> None:
     b, _ = board()
 

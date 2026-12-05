@@ -93,8 +93,10 @@ async def start_task(
             _ = work.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 _ = await asyncio.wait({work})
+        # Read before `finish`, which may trim the task and its mark from the board.
+        stopped = board.stopped_by_user(id)
         await board.finish(id, "stopped")
-        if board.stopped_by_user(id) and not _being_cancelled():
+        if stopped and not _being_cancelled():
             return user_stopped(context.userdata.user_name)
         raise
     except Exception:
