@@ -161,7 +161,7 @@ class VoiceProvider(ABC):
     @property
     @abstractmethod
     def model(self) -> str:
-        """The model a call talks to, for the logs ("gemini-4-live")."""
+        """The model a call talks to, for the logs ("gemini-live-1")."""
 
     @abstractmethod
     def realtime_model(

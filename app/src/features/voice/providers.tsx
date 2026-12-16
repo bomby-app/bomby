@@ -68,6 +68,11 @@ export const PROVIDERS: Record<VoiceProvider, ProviderCopy> = {
         line: "Bomby can look things up while you talk.",
         info: "Gemini searches the web on Google's side when a question needs it. Applies from your next call.",
       },
+      thinking_level: {
+        kind: "choice",
+        title: "Thinking",
+        info: "How long Gemini reasons before it answers. Low is fastest; medium and high think longer. Applies from your next call.",
+      },
     },
   },
   openai: {

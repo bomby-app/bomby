@@ -163,6 +163,18 @@
           "id": "google_search",
           "kind": "switch",
           "default": true
+        },
+        {
+          "id": "thinking_level",
+          "kind": "choice",
+          "default": "low",
+          "values": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "follows": null,
+          "per": {}
         }
       ]
     },

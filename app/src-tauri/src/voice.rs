@@ -571,8 +571,13 @@ mod tests {
         let conn = db.conn().unwrap();
         let search =
             |conn: &Connection| option_values(options(conn, VoiceProvider::Gemini).unwrap());
-        let on = |on| BTreeMap::from([("google_search", OptionValue::On(on))]);
-        assert_eq!(search(&conn), on(true));
+        let expected = |on| {
+            BTreeMap::from([
+                ("google_search", OptionValue::On(on)),
+                ("thinking_level", OptionValue::Value("low".into())),
+            ])
+        };
+        assert_eq!(search(&conn), expected(true));
         save_option(
             &conn,
             VoiceProvider::Gemini,
@@ -580,7 +585,7 @@ mod tests {
             &OptionValue::On(false),
         )
         .unwrap();
-        assert_eq!(search(&conn), on(false));
+        assert_eq!(search(&conn), expected(false));
         // Saved where every install had it.
         assert_eq!(
             get(&conn, "voice_option.gemini.google_search")
@@ -604,6 +609,48 @@ mod tests {
                 &conn,
                 VoiceProvider::Rime,
                 "google_search",
+                &OptionValue::On(true)
+            ),
+            Err(Error::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn gemini_thinking_level_is_low_by_default_and_a_choice() {
+        let db = Db::in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let value =
+            |id: &str| option_values(options(&conn, VoiceProvider::Gemini).unwrap())[id].clone();
+        let text = |v: &str| OptionValue::Value(v.into());
+        assert_eq!(value("thinking_level"), text("low"));
+        let ProviderOption::Choice { values, .. } =
+            &options(&conn, VoiceProvider::Gemini).unwrap()[1]
+        else {
+            panic!("the thinking level is a choice");
+        };
+        assert_eq!(values, &["low", "medium", "high"]);
+        save_option(
+            &conn,
+            VoiceProvider::Gemini,
+            "thinking_level",
+            &OptionValue::Value("high".into()),
+        )
+        .unwrap();
+        assert_eq!(value("thinking_level"), text("high"));
+        assert!(matches!(
+            save_option(
+                &conn,
+                VoiceProvider::Gemini,
+                "thinking_level",
+                &OptionValue::Value("max".into())
+            ),
+            Err(Error::Invalid(_))
+        ));
+        assert!(matches!(
+            save_option(
+                &conn,
+                VoiceProvider::Gemini,
+                "thinking_level",
                 &OptionValue::On(true)
             ),
             Err(Error::Invalid(_))

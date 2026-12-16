@@ -56,20 +56,24 @@ def test_a_call_that_names_no_provider_talks_through_gemini() -> None:
     assert options.provider is GEMINI
     assert options.voice == GEMINI.default_voice == "Leda"
     # Every call before there were switches searched with Google.
-    assert options.options == {"google_search": True}
+    assert options.options == {"google_search": True, "thinking_level": "low"}
 
 
 def test_reads_the_provider_and_its_switches_from_the_app() -> None:
     metadata = json.dumps(
         {
             "provider": "gemini",
-            "provider_options": {"google_search": False, "teleport": True},
+            "provider_options": {
+                "google_search": False,
+                "thinking_level": "high",
+                "teleport": True,
+            },
         }
     )
     options = CallOptions.from_job(read_metadata(metadata), {})
     assert options.provider is GEMINI
-    # A switch the provider doesn't have is ignored.
-    assert options.options == {"google_search": False}
+    # An option the provider doesn't have is ignored.
+    assert options.options == {"google_search": False, "thinking_level": "high"}
 
 
 def test_an_unknown_provider_fails_the_call() -> None:

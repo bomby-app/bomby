@@ -1,57 +1,24 @@
 """Gemini Live, with the user's Google AI Studio key ([notes](../../docs/gemini-notes.md)).
 
-`MODEL` picks the model for runs from source: "fast" (the default, Gemini 4 Live without a
-thinking level), "thinking" (Gemini 4 Live at `THINKING_LEVEL`, for experiments) or "3.8"
-(Gemini 3.8 Live, to compare against while 4 is new).
+Calls run on Gemini Live 1 (`gemini-live-1`). Its thinking level is a provider option,
+`low` by default: Gemini Live 1 calls tools only at `low`, `medium` or `high`, and above
+`minimal` it reasons in the background and narrates progress while tools run.
 """
 
-import os
 from collections.abc import Mapping
-from dataclasses import dataclass
 from typing import ClassVar, override
 
 from google.genai import types
-from livekit.agents import NOT_GIVEN, llm
-from livekit.agents.types import NotGiven
+from livekit.agents import llm
 from livekit.plugins import google
 from livekit.plugins.google.tools import GoogleSearch
 
-from .provider import Option, OptionValue, Switch, Tools, Voice, VoiceProvider
+from .provider import Choice, Option, OptionValue, Switch, Tools, Voice, VoiceProvider
 
-MODELS = {
-    "fast": "gemini-4-live",
-    "thinking": "gemini-4-live",
-    "3.8": "gemini-3.8-live",
-}
+MODEL = "gemini-live-1"
+THINKING_LEVEL = "thinking_level"
 THINKING_LEVELS = ("low", "medium", "high")
-
-
-@dataclass(frozen=True)
-class ModelChoice:
-    """The model and its thinking level, from `MODEL` and `THINKING_LEVEL`. Read when a
-    call starts rather than on import, so `agent/.env` (loaded after imports) counts."""
-
-    model: str
-    thinking: types.ThinkingConfig | NotGiven
-
-    @classmethod
-    def from_env(cls, environ: Mapping[str, str]) -> "ModelChoice":
-        key = environ.get("MODEL", "fast")
-        if key not in MODELS:
-            raise ValueError(f"MODEL must be one of {sorted(MODELS)}, got {key!r}")
-        level = environ.get("THINKING_LEVEL", "low")
-        if level not in THINKING_LEVELS:
-            raise ValueError(
-                f"THINKING_LEVEL must be one of {THINKING_LEVELS}, got {level!r}"
-            )
-        # Gemini 4 Live runs fast without a thinking level and reasons in the background
-        # with one; gemini-3.8-live rejects one. So it's sent only for "thinking".
-        thinking = (
-            types.ThinkingConfig(thinking_level=types.ThinkingLevel(level.upper()))
-            if key == "thinking"
-            else NOT_GIVEN
-        )
-        return cls(MODELS[key], thinking)
+DEFAULT_THINKING_LEVEL = "low"
 
 
 # The language the user speaks. Gemini's native-audio models pick their spoken language
@@ -61,8 +28,8 @@ LANGUAGE_CODES = ["en-US"]
 
 # Gemini's 30 prebuilt voices: name, style and pitch, as Google lists them for Gemini 3.8
 # (ai.google.dev/gemini-api/docs/speech-generation#voices, and AI Studio for the pitch,
-# 2026-11-04). Gemini 3.8 and 4 Live support all of them. Gemini 4 Live's larger library
-# (over 2,000, `GET /v1beta/voices?type=prebuilt`) and custom voices are left out for now.
+# 2026-11-04). Gemini Live 1 supports all of them. Its larger library (over 2,000, `GET
+# /v1beta/voices?type=prebuilt`) and custom voices are left out for now.
 PREBUILT_VOICES = (
     ("Zephyr", "Bright", "Higher"),
     ("Puck", "Upbeat", "Middle"),
@@ -112,28 +79,37 @@ class Gemini(VoiceProvider):
     )
     default_voice: ClassVar[str] = "Leda"
     voice_env: ClassVar[str] = "GEMINI_VOICE"
-    options: ClassVar[tuple[Option, ...]] = (Switch(GOOGLE_SEARCH, default=True),)
+    options: ClassVar[tuple[Option, ...]] = (
+        Switch(GOOGLE_SEARCH, default=True),
+        Choice(
+            THINKING_LEVEL,
+            values=THINKING_LEVELS,
+            default=DEFAULT_THINKING_LEVEL,
+        ),
+    )
 
     @property
     @override
     def model(self) -> str:
-        return ModelChoice.from_env(os.environ).model
+        return MODEL
 
     @override
     def realtime_model(
         self, voice: str, options: Mapping[str, OptionValue], backend: str
     ) -> llm.RealtimeModel:
         # Everything Gemini gets at connect time is final for the session: Bomby changes no
-        # instructions or tools mid-call (Gemini 4 Live would take them as a context update).
-        choice = ModelChoice.from_env(os.environ)
+        # instructions or tools mid-call.
+        level = str(options.get(THINKING_LEVEL, DEFAULT_THINKING_LEVEL))
         return google.realtime.RealtimeModel(
-            model=choice.model,
+            model=MODEL,
             voice=voice,
             input_audio_transcription=types.AudioTranscriptionConfig(
                 language_codes=LANGUAGE_CODES
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
-            thinking_config=choice.thinking,
+            thinking_config=types.ThinkingConfig(
+                thinking_level=types.ThinkingLevel(level.upper())
+            ),
         )
 
     @override

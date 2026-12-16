@@ -1,6 +1,6 @@
 # Gemini 4 Live, without a thinking level
 
-Status: accepted, 2026-12-04. Supersedes [gemini-3-8-live-not-extended-thinking.md](gemini-3-8-live-not-extended-thinking.md).
+Status: superseded by [gemini-live-1.md](gemini-live-1.md), 2026-12-17. Accepted 2026-12-04; supersedes [gemini-3-8-live-not-extended-thinking.md](gemini-3-8-live-not-extended-thinking.md).
 
 ## Context
 

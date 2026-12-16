@@ -6,7 +6,8 @@ from typing import cast
 
 import pytest
 from google.genai import types
-from livekit.agents import NOT_GIVEN, llm
+from livekit.agents import llm
+from livekit.plugins import google
 from livekit.plugins.rime.realtime import PrismHistoryUpdateError
 from livekit.plugins.rime.realtime import RealtimeModel as PrismModel
 
@@ -23,7 +24,6 @@ from voice_providers import (
     provider,
     rime,
 )
-from voice_providers.gemini import ModelChoice
 from voice_providers.rime import KEEP_ALIVE_LABELS, TOOL_FILLERS, in_prism_order
 
 
@@ -57,7 +57,15 @@ def test_the_apps_catalogue_lists_every_provider_in_order(tmp_path: Path) -> Non
     assert gemini["key_env"] == "GOOGLE_API_KEY"
     assert gemini["default_voice"] == "Leda"
     assert gemini["options"] == [
-        {"id": "google_search", "kind": "switch", "default": True}
+        {"id": "google_search", "kind": "switch", "default": True},
+        {
+            "id": "thinking_level",
+            "kind": "choice",
+            "default": "low",
+            "values": ["low", "medium", "high"],
+            "follows": None,
+            "per": {},
+        },
     ]
     assert rime_entry["options"] == []
     without_none = ["low", "medium", "high", "xhigh"]
@@ -110,20 +118,24 @@ def test_start_task_has_no_filler_line_on_rime() -> None:
     assert {getattr(t, "id", "") for t in ALL_TOOLS} >= set(TOOL_FILLERS)
 
 
-def test_gemini_reads_its_model_when_the_call_starts() -> None:
-    fast = ModelChoice.from_env({})
-    assert (fast.model, fast.thinking) == ("gemini-4-live", NOT_GIVEN)
-    thinking = ModelChoice.from_env({"MODEL": "thinking", "THINKING_LEVEL": "high"})
-    assert thinking.model == "gemini-4-live"
-    assert isinstance(thinking.thinking, types.ThinkingConfig)
-    assert thinking.thinking.thinking_level == types.ThinkingLevel.HIGH
-    # 3.8 Live rejects a thinking level, so it never gets one.
-    older = ModelChoice.from_env({"MODEL": "3.8", "THINKING_LEVEL": "high"})
-    assert (older.model, older.thinking) == ("gemini-3.8-live", NOT_GIVEN)
-    with pytest.raises(ValueError, match="MODEL"):
-        _ = ModelChoice.from_env({"MODEL": "slow"})
-    with pytest.raises(ValueError, match="THINKING_LEVEL"):
-        _ = ModelChoice.from_env({"MODEL": "thinking", "THINKING_LEVEL": "max"})
+def test_gemini_runs_live_1_at_the_chosen_thinking_level(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert GEMINI.model == "gemini-live-1"
+    assert GEMINI.resolve({}) == {"google_search": True, "thinking_level": "low"}
+    assert GEMINI.resolve({"thinking_level": "high"})["thinking_level"] == "high"
+    # An unknown choice falls back to the default, like GPT-Live's response model.
+    assert GEMINI.resolve({"thinking_level": "max"})["thinking_level"] == "low"
+
+    monkeypatch.setenv("GOOGLE_API_KEY", "a-key")
+    model = GEMINI.realtime_model(
+        "Leda", GEMINI.resolve({"thinking_level": "medium"}), ""
+    )
+    assert isinstance(model, google.realtime.RealtimeModel)
+    assert model.model == "gemini-live-1"
+    thinking = model._opts.thinking_config  # pyright: ignore[reportPrivateUsage]
+    assert isinstance(thinking, types.ThinkingConfig)
+    assert thinking.thinking_level == types.ThinkingLevel.MEDIUM
 
 
 def test_rime_keeps_a_quiet_call_open(monkeypatch: pytest.MonkeyPatch) -> None:

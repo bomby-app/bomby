@@ -1,4 +1,4 @@
-# The voice agent (agent/): LiveKit Agents, Gemini 4 Live, OpenAI GPT-Live or Rime Prism, coding agents over ACP.
+# The voice agent (agent/): LiveKit Agents, Gemini Live 1, OpenAI GPT-Live or Rime Prism, coding agents over ACP.
 #
 # Typical use:
 #     just agent install        resolve the Python dependencies (uv) and build the ACP adapters (bun)
