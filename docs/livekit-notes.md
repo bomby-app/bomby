@@ -2,6 +2,14 @@
 
 Checked 2026-11-03/04 against `livekit-agents` 1.8.10, LiveKit CLI 2.18.8 and docs.livekit.io. Installed Python source is under `agent/.venv/lib/python3.13/site-packages/livekit/agents/`.
 
+## 1.9.4
+
+Bumped 2026-12-17 from 1.9.1, with `livekit-plugins-google`, `-openai` and `-rime` 1.9.4 and `google-genai` 3.7.0 ([1.9.4](https://github.com/livekit/agents/releases/tag/livekit-agents%401.9.4)). What matters to Bomby:
+
+- **Gemini Live 1**: the Google plugin knows `gemini-live-1` (livekit/agents#9247). It takes no history on `BidiGenerateContent`, declares tools `NON_BLOCKING` by default, and above `MINIMAL` thinking reads `interaction_status` and handles the filler-then-answer reply (progress updates). The plugin warns that tools are called only at `thinking_level` LOW or above; Bomby sends a level from the Voice option, default `low` ([notes](gemini-notes.md)).
+- **Gemini Live Duplex 1**: the plugin adds `google.realtime.GeminiLiveDuplexModel` (livekit/agents#9246), a `DuplexModel` on the Live Interactions API; Bomby leaves it out.
+- **Rime**: `livekit-plugins-rime` 1.9.4 moves to `rimelabs-sdk` 0.1.0a34; the workaround for livekit/agents#8426 still applies ([notes](rime-notes.md#the-plugin)).
+
 ## 1.9.1
 
 Bumped 2026-12-04 from 1.8.11, with `livekit-plugins-google`, `-openai` and `-rime` 1.9.1 and `google-genai` 3.7.0 ([1.9.0](https://github.com/livekit/agents/releases/tag/livekit-agents%401.9.0), [1.9.1](https://github.com/livekit/agents/releases/tag/livekit-agents%401.9.1)). Pinned `<2`: without the cap, uv resolves the 2.0.0 betas. What matters to Bomby:

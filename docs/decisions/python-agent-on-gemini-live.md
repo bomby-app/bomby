@@ -12,5 +12,5 @@ Build the agent in Python on LiveKit Agents with `google.realtime.RealtimeModel`
 
 ## Consequences
 
-- Everything Gemini gets (instructions, tools) is fixed at connect time; on 3.8 Live, changing tools mid-call forces a reconnect. Gemini 4 Live, the default since 2026-12-04 ([decision](gemini-4-live.md)), takes them as a context update.
+- Everything Gemini gets (instructions, tools) is fixed at connect time; on 3.8 Live, changing tools mid-call forces a reconnect. Gemini Live 1, the default since 2026-12-17 ([decision](gemini-live-1.md)), applies instructions, voice and new tools only at the next session; Bomby changes none mid-call.
 - Long calls hit Gemini's reconnect and audio caps; handled later (see the roadmap).
